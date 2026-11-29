@@ -44,7 +44,10 @@ dtb="/boot/dtbs/qcom/${ONEPLUS8_DTB}"
 [ -f "$kernel" ] || exit 0
 [ -f "$dtb" ] || exit 0
 
-if [ -z "${prepare_grub_to_access_device:-}" ] \
+# prepare_grub_to_access_device is a shell *function* from grub-mkconfig_lib,
+# so test its type with command -v rather than expanding it as a variable
+# (${func:-} is always empty, which would make the guard meaningless).
+if ! command -v prepare_grub_to_access_device >/dev/null 2>&1 \
    && [ -f "${pkgdatadir:-/usr/share/grub}/grub-mkconfig_lib" ]; then
     . "${pkgdatadir:-/usr/share/grub}/grub-mkconfig_lib"
 fi
@@ -117,7 +120,11 @@ echo "	set gfxpayload=keep"
 echo "	insmod gzio"
 echo "	linux	${kernel_grub} root=${root_dev} rw ${rootflags} ${cmdline}"
 echo "	devicetree ${dtb_grub}"
-if [ "x${GRUB_SAVEDEFAULT:-}" = xtrue ] && [ -n "${save_default_entry:-}" ]; then
+# save_default_entry is a shell *function* from grub-mkconfig_lib, not a
+# variable, so test its type rather than its value.  Emitting the call
+# unguarded would break boards where the helper is unavailable, hence the check.
+if [ "x${GRUB_SAVEDEFAULT:-}" = xtrue ] \
+   && command -v save_default_entry >/dev/null 2>&1; then
     save_default_entry | sed 's/^/\t/'
 fi
 echo "}"
