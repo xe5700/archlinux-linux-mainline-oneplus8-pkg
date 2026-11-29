@@ -27,7 +27,7 @@
 - 路径：`./linux-op8`
 - 远程：`origin` -> `https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git`
 - 分支：`master`
-- 当前 HEAD：`9fe1495968c9179315f6b664d8c9a442a2ffa618`（`docs: README — bump to 7.3.6, acknowledge Xo666/mainline-instantnoodle`）
+- 当前 HEAD：`b7c148dd0f4c49df813f9635284f42583f2f2b4c`（`media: i2c: imx471_op8: use a distinct driver name`）
 - 历史结构（9 个提交，仍为单根）：
   - `f65000b2a4` Linux 7.3.6 (upstream baseline) ← 无父提交的根
   - `45e486ee88` oneplus8: add OnePlus 8 (instantnoodle) support
@@ -38,6 +38,7 @@
   - `1cd2e6725e` power: supply: sysfs: expose charging_enabled
   - `1fc9e29558` update: add license
   - `9fe1495968` docs: README — bump to 7.3.6, acknowledge Xo666/mainline-instantnoodle
+  - `b7c148dd0f` media: i2c: imx471_op8: use a distinct driver name
 - 保底引用（旧的 7.2.4 历史）：
   - 分支 `backup/7.2.4-stack` = `680827b262fb9ee4b7fef6987e6e5ed2066a75fa`
   - 标签 `v7.2.4-op8` = 同一提交
@@ -64,7 +65,7 @@
 - `pkgver=7.3.6`，`pkgrel=1`
 - `arch=('aarch64')`；本机就是 aarch64，**原生编译**（不是交叉编译）
 - 内核源码来源固定到提交：
-  - `git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=9fe1495968c9179315f6b664d8c9a442a2ffa618`
+  - `git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=b7c148dd0f4c49df813f9635284f42583f2f2b4c`
 - 实际内核 release 由 `prepare()` 写入的 localversion 决定：
   `7.3.6` + `-1`（pkgrel）+ `-oneplus8`（pkgbase 去掉 `linux`）→ **`7.3.6-1-oneplus8+`**
 - 构建工具链：`clang` / `lld` / `llvm` / `pahole`（BTF 需要）。本机没有 root，
@@ -88,8 +89,12 @@
 
 - 包安装 `/etc/grub.d/09_oneplus8`。以 `09_` 开头 → 排在 `10_linux` 之前 → 成为菜单第一项；
   配置是 `GRUB_DEFAULT=saved` 且 `grubenv` 里没有 `saved_entry`，所以默认就启动它。
-- 片段里自己生成 `linux … root=… rw rootflags=subvol=… <cmdline>` 与 `devicetree …`；
-  路径经 `grub-mkrelpath` 换算，不写死 `/system/arch` 前缀。
+- `root=` **必须**写成设备节点（`root=/dev/sda23`）或 `PARTUUID=`，**绝不能写 `UUID=`**。
+  内核对 `root=UUID=` 完全没有解析器（`block/early-lookup.c` 只认 `PARTUUID=`、`PARTLABEL=`、
+  `/dev/…`），解析失败后 `ROOT_DEV` 为 0，`mount_root()` 会拿 `unknown-block(0,0)` 逐个文件系统试挂，
+  最后 `panic("VFS: Unable to mount root fs")`。教训来自第一版包：照抄 `10_linux` 的 `UUID=` 写法
+  导致无法启动（屏幕上那串 `ext3/ext4/f2fs: Unknown parameter 'subvol'` 只是多文件系统重试的正常噪声）。
+  片段现在的顺序是 `/dev/sda23` → `PARTUUID=` → 硬编码设备路径。
 - 换机型/换 DTB：在 `/etc/default/grub.d/90-oneplus8.cfg` 里写
   `ONEPLUS8_DTB="sm8250-oneplus-instantnoodlep.dtb"`（8 Pro）。
 - `90-oneplus8-grub.hook` 在安装/升级/卸载后自动跑 `grub-mkconfig`；
