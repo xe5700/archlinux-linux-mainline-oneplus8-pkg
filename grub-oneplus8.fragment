@@ -54,11 +54,20 @@ fi
 kernel_grub="$(grub-mkrelpath "$kernel" 2>/dev/null || echo /boot/Image)"
 dtb_grub="$(grub-mkrelpath "$dtb" 2>/dev/null || echo "/boot/dtbs/qcom/${ONEPLUS8_DTB}")"
 
-# Mirror 10_linux's root= spelling so this entry matches the rest of the menu.
-if [ "x${GRUB_DISABLE_LINUX_UUID:-}" = xtrue ] || [ "x${GRUB_DEVICE_UUID:-}" = x ]; then
-    root_dev="PARTUUID=${GRUB_DEVICE_PARTUUID:-}"
+# Pick a root= spelling the *kernel* understands.  This is NOT what 10_linux
+# does: 10_linux may emit root=UUID=<fs-uuid>, which works only because our
+# initramfs or a userspace helper resolves it -- the bare kernel has no
+# "UUID=" parser at all (block/early-lookup.c only knows PARTUUID=, PARTLABEL=
+# and /dev/...).  Without an initrd, root=UUID=... leaves ROOT_DEV at 0, so
+# mount_root() retries every filesystem against unknown-block(0,0) and panics
+# with "VFS: Unable to mount root fs".  Prefer the plain device node, then the
+# partition UUID, and never emit a filesystem UUID.
+if [ "x${GRUB_DEVICE:-}" != x ] && [ -e "${GRUB_DEVICE}" ]; then
+    root_dev="${GRUB_DEVICE}"
+elif [ "x${GRUB_DEVICE_PARTUUID:-}" != x ]; then
+    root_dev="PARTUUID=${GRUB_DEVICE_PARTUUID}"
 else
-    root_dev="UUID=${GRUB_DEVICE_UUID}"
+    root_dev="/dev/sda23"
 fi
 
 # Mirror 10_linux's btrfs handling: / lives on a subvolume, so the kernel needs

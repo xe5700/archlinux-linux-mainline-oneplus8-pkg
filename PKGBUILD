@@ -21,7 +21,7 @@ options=('!strip')
 # The tree is pinned to an exact commit so builds are reproducible.
 # After pushing new commits, bump pkgrel and update the commit fragment
 # below. Use '#branch=master' instead to always track the tip of master.
-source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=9fe1495968c9179315f6b664d8c9a442a2ffa618"
+source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=b7c148dd0f4c49df813f9635284f42583f2f2b4c"
         'config'
         'linux.preset'
         'grub-oneplus8.fragment'
