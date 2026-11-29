@@ -1,0 +1,41 @@
+#!/bin/sh
+# /usr/bin/oneplus8-grub-update -- regenerate grub.cfg after the
+# %PKGBASE% package installed or removed /etc/grub.d/09_oneplus8.
+#
+# Called by the pacman hook /usr/share/libalpm/hooks/90-oneplus8-grub.hook.
+# Kept as a separate script (rather than putting grub-mkconfig straight in the
+# hook) so the failure modes are explicit and a missing grub install is a
+# warning instead of a confusing hook error.
+set -u
+
+msg() { printf 'oneplus8-grub-update: %s\n' "$*"; }
+
+if ! command -v grub-mkconfig >/dev/null 2>&1; then
+    msg "grub-mkconfig not found, skipping (GRUB is not installed)."
+    exit 0
+fi
+
+if [ ! -d /boot/grub ]; then
+    msg "/boot/grub does not exist, skipping."
+    exit 0
+fi
+
+if [ -f /etc/grub.d/09_oneplus8 ]; then
+    msg "regenerating /boot/grub/grub.cfg ..."
+else
+    # Removal: regenerate anyway so the OnePlus 8 entry disappears from the
+    # menu instead of lingering as a dead entry.
+    msg "/etc/grub.d/09_oneplus8 is gone, regenerating /boot/grub/grub.cfg without it ..."
+fi
+
+# grub-mkconfig writes to grub.cfg.new and only replaces grub.cfg after
+# grub-script-check passes, so a broken fragment cannot leave an unbootable
+# configuration behind.
+if grub-mkconfig -o /boot/grub/grub.cfg; then
+    msg "done."
+else
+    msg "grub-mkconfig failed; /boot/grub/grub.cfg was left unchanged."
+    msg "Run 'grub-mkconfig -o /boot/grub/grub.cfg' manually to see the error."
+fi
+
+exit 0

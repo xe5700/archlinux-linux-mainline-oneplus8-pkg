@@ -1,0 +1,14 @@
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = etc/grub.d/09_oneplus8
+Target = boot/Image
+Target = boot/dtbs/qcom/sm8250-oneplus-instantnoodle.dtb
+
+[Action]
+Description = Updating GRUB configuration for the OnePlus 8 kernel entry...
+When = PostTransaction
+Exec = /usr/bin/oneplus8-grub-update
+Depends = grub

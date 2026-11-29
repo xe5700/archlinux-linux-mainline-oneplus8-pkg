@@ -6,27 +6,33 @@
 # (or --ignorearch), which is what this tree is set up for.
 
 pkgbase=linux-oneplus8
-_srcname=linux-7.2
+_srcname=linux-7.3
 _desc="OnePlus 8 (instantnoodle) mainline kernel"
-pkgver=7.2.4
-pkgrel=2
+pkgver=7.3.6
+pkgrel=1
 arch=('aarch64')
 url="http://www.kernel.org/"
 license=('GPL-2.0-only')
 makedepends=('kmod' 'inetutils' 'bc' 'git' 'dtc' 'python'
              'clang' 'lld' 'llvm')
 options=('!strip')
-# OnePlus 8 kernel tree (upstream Linux 7.2.4 + oneplus8 support commits):
+# OnePlus 8 kernel tree (upstream Linux 7.3.6 + oneplus8 support commits):
 #   https://github.com/xe5700/archlinux-linux-mainline-oneplus8
 # The tree is pinned to an exact commit so builds are reproducible.
 # After pushing new commits, bump pkgrel and update the commit fragment
 # below. Use '#branch=master' instead to always track the tip of master.
-source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=680827b262fb9ee4b7fef6987e6e5ed2066a75fa"
+source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=9fe1495968c9179315f6b664d8c9a442a2ffa618"
         'config'
-        'linux.preset')
+        'linux.preset'
+        'grub-oneplus8.fragment'
+        'oneplus8-grub-update'
+        '90-oneplus8-grub.hook')
 sha256sums=('SKIP'
-            '048946f7da2c6e90f5f6e5709c3d4651f4cbfec53e5707abe329fc309c085c0b'
-            '73fdca55e375b3f44831b010242a0c28dd389d8085c06abb4b5d75b2ed4c2372')
+            '58f850ed69ea5d18a199b3959ee1e67d0169818f3a828b5660d2d79a9868d292'
+            '73fdca55e375b3f44831b010242a0c28dd389d8085c06abb4b5d75b2ed4c2372'
+            'SKIP'
+            'SKIP'
+            'SKIP')
 
 prepare() {
   cd "${srcdir}/linux-op8"
@@ -66,6 +72,7 @@ _package() {
   optdepends=(
     'linux-firmware: firmware images needed for some devices'
     'wireless-regdb: to set the correct wireless channels of your country'
+    'grub: to get the automatic GRUB entry that boots the board DTB'
   )
   provides=("linux=${pkgver}")
   conflicts=('linux')
@@ -98,6 +105,27 @@ _package() {
   sed "${_subst}" "${srcdir}/linux.preset" \
     > "${pkgdir}/etc/mkinitcpio.d/${pkgbase}.preset"
   chmod 644 "${pkgdir}/etc/mkinitcpio.d/${pkgbase}.preset"
+
+  # GRUB integration.  A device tree must be passed explicitly on this board
+  # (the firmware DTB lacks the 0x80b00000 reservation and the SoC resets on
+  # the first write there), and stock grub-mkconfig never emits a `devicetree`
+  # line.  So ship a fragment that does, named 09_* so it sorts before 10_linux
+  # and therefore becomes the FIRST menu entry -- with GRUB_DEFAULT=saved and no
+  # saved entry, GRUB then boots it by default.
+  echo "Installing GRUB integration..."
+  local _subst_grub="
+    s|%PKGBASE%|${pkgbase}|g
+    s|%KERNVER%|${kernver}|g
+  "
+  install -d "${pkgdir}/etc/grub.d"
+  sed "${_subst_grub}" "${srcdir}/grub-oneplus8.fragment" \
+    > "${pkgdir}/etc/grub.d/09_oneplus8"
+  chmod 755 "${pkgdir}/etc/grub.d/09_oneplus8"
+
+  install -Dm755 "${srcdir}/oneplus8-grub-update" \
+    "${pkgdir}/usr/bin/oneplus8-grub-update"
+  install -Dm644 "${srcdir}/90-oneplus8-grub.hook" \
+    "${pkgdir}/usr/share/libalpm/hooks/90-oneplus8-grub.hook"
 
   # rather than use another hook (90-linux.hook) rely on mkinitcpio's 90-mkinitcpio-install.hook
   # which avoids a double run of mkinitcpio that can occur
