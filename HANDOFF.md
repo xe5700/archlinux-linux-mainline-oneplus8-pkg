@@ -27,17 +27,19 @@
 - 路径：`./linux-op8`
 - 远程：`origin` -> `https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git`
 - 分支：`master`
-- 当前 HEAD：`468952f136657b0e12918260093aafcfe5c8817c`（`oneplus8: OnePlus 8 (instantnoodle) support for Linux 7.3.8`）
-- 历史结构（2 个提交，单根 squash）：
-  - `3d9469277` Linux 7.3.8 (upstream baseline from archlinux/linux v7.3.8-arch1) ← 无父提交的根
-  - `468952f13` oneplus8: OnePlus 8 (instantnoodle) support for Linux 7.3.8
+- 当前 HEAD：`3813b5723fa55a377cb505dc0d3be5f80c140583`（`docs: README — bump to 7.3.8, note the real upstream history`）
+- 历史结构（**29 个提交，单根、连续**，保留我们自己的全部迭代记录）：
+  - 7.2.4 轮（8）：`5281b647a` Linux 7.2.4 baseline → … → `680827b26` update: add license
+  - 7.3.6 轮（10）：`c799e3031` Linux 7.3.6 baseline → … → `ae47ada3c` imx471_op8 distinct driver name
+  - 7.3.8 轮（11）：`8a00b1561` Linux 7.3.8 baseline → … → `3813b5723` README bump to 7.3.8
+  - 每一轮的 baseline 都只是"上一轮 tip 的子提交"，所以 `git log` 是一条直线、只有一个根。
 - 保底引用：
   - 分支 `backup/7.2.4-stack` = `680827b262fb9ee4b7fef6987e6e5ed2066a75fa`，标签 `v7.2.4-op8` = 同一提交
   - 分支 `backup/7.3.6-squash` = `b7c148dd0f4c49df813f9635284f42583f2f2b4c`，标签 `v7.3.6-op8-squashed` = 同一提交
-- **历史策略**：曾尝试保留 `archlinux/linux` 的真实提交链（从 `v7.3.6-arch1` 浅边界取到
-  `v7.3.8-arch1`，共 2000 条真实提交，只多占 316 MB），但浅克隆仓库**无法推送到非浅远端**
-  （`remote: fatal: did not receive expected object …` / `shallow update not allowed`），
-  而全量 unshallow 需要 6.7 GB，因此放弃，仍用 squash-root 方案。
+- **历史策略**：保留**本仓库自己的**全部迭代记录（7.2.4 / 7.3.6 / 7.3.8 三轮，29 个提交，
+  单根连续），每轮 baseline 都是上一轮 tip 的子提交。Arch 官方那 2000 条上游提交不入库：
+  浅克隆仓库无法推送到非浅远端（`shallow update not allowed`），全量 unshallow 要 6.7 GB；
+  上游内容通过 baseline 提交的 tree 逐字节保证（7.3.8 基线与 `v7.3.8-arch1` tree 哈希相同）。
 - 说明：`linux-op8/` 是独立 git 仓库，同时被打包仓库 `.gitignore` 中的 `/linux-op8/` 规则忽略。
 
 ## 7.3.8 升级说明
