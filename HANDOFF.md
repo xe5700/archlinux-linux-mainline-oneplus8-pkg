@@ -3,7 +3,7 @@
 ## 工作区
 
 - 路径：`/home/xe5700/projects/oneplus8-kernel-mainline`
-- 当前状态：内核已升级到 **Linux 7.3.6**，打包仓库与内核源码仓库均已推送到 GitHub。
+- 当前状态：内核已升级到 **Linux 7.3.8**，打包仓库与内核源码仓库均已推送到 GitHub。
 
 ## 仓库概览
 
@@ -13,7 +13,7 @@
 - 分支：`main`
 - 关键文件：
   - `PKGBUILD`：Arch Linux 打包脚本，目标包 `linux-oneplus8` / `linux-oneplus8-headers`
-  - `config`：内核配置（7.3.6，clang 23 / LLD 23）
+  - `config`：内核配置（7.3.8，clang 23 / LLD 23）
   - `linux-oneplus8.install`：安装钩子
   - `linux.preset`：mkinitcpio preset 模板
   - `grub-oneplus8.fragment`：GRUB 片段模板 → 安装为 `/etc/grub.d/09_oneplus8`
@@ -27,32 +27,32 @@
 - 路径：`./linux-op8`
 - 远程：`origin` -> `https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git`
 - 分支：`master`
-- 当前 HEAD：`b7c148dd0f4c49df813f9635284f42583f2f2b4c`（`media: i2c: imx471_op8: use a distinct driver name`）
-- 历史结构（9 个提交，仍为单根）：
-  - `f65000b2a4` Linux 7.3.6 (upstream baseline) ← 无父提交的根
-  - `45e486ee88` oneplus8: add OnePlus 8 (instantnoodle) support
-  - `1386989751` docs: add README with device support overview and attribution
-  - `32bd34ac89` arm64: dts: qcom: pm8150b: add vdd-vbus-supply to typec node
-  - `dffc5bdb3b` arm64: dts: qcom: oneplus8: drop variable-voltage sink PDO
-  - `80a8b14f1c` arm64: dts: qcom: oneplus8: reserve firmware-owned removed_mem region
-  - `1cd2e6725e` power: supply: sysfs: expose charging_enabled
-  - `1fc9e29558` update: add license
-  - `9fe1495968` docs: README — bump to 7.3.6, acknowledge Xo666/mainline-instantnoodle
-  - `b7c148dd0f` media: i2c: imx471_op8: use a distinct driver name
-- 保底引用（旧的 7.2.4 历史）：
-  - 分支 `backup/7.2.4-stack` = `680827b262fb9ee4b7fef6987e6e5ed2066a75fa`
-  - 标签 `v7.2.4-op8` = 同一提交
+- 当前 HEAD：`468952f136657b0e12918260093aafcfe5c8817c`（`oneplus8: OnePlus 8 (instantnoodle) support for Linux 7.3.8`）
+- 历史结构（2 个提交，单根 squash）：
+  - `3d9469277` Linux 7.3.8 (upstream baseline from archlinux/linux v7.3.8-arch1) ← 无父提交的根
+  - `468952f13` oneplus8: OnePlus 8 (instantnoodle) support for Linux 7.3.8
+- 保底引用：
+  - 分支 `backup/7.2.4-stack` = `680827b262fb9ee4b7fef6987e6e5ed2066a75fa`，标签 `v7.2.4-op8` = 同一提交
+  - 分支 `backup/7.3.6-squash` = `b7c148dd0f4c49df813f9635284f42583f2f2b4c`，标签 `v7.3.6-op8-squashed` = 同一提交
+- **历史策略**：曾尝试保留 `archlinux/linux` 的真实提交链（从 `v7.3.6-arch1` 浅边界取到
+  `v7.3.8-arch1`，共 2000 条真实提交，只多占 316 MB），但浅克隆仓库**无法推送到非浅远端**
+  （`remote: fatal: did not receive expected object …` / `shallow update not allowed`），
+  而全量 unshallow 需要 6.7 GB，因此放弃，仍用 squash-root 方案。
 - 说明：`linux-op8/` 是独立 git 仓库，同时被打包仓库 `.gitignore` 中的 `/linux-op8/` 规则忽略。
 
-## 7.3.6 升级说明
+## 7.3.8 升级说明
 
-- 基线：`archlinux/linux` 标签 `v7.3.6-arch1`（`bba1a17262fbcd7bbc9c40220391c0765ff09c08`），
-  与旧基线 `v7.2.4-arch1`（`e264cadd0786fd7b65e3d1cd67468389e94fd05a`）同一套"去 Arch 化"处理：
-  去掉 `EXTRAVERSION = -arch1`、删除 `Documentation/.renames.txt`、
-  去掉 `kernel/fork.c` 里的 `unprivileged_userns_clone` 补丁。
+- 基线：`archlinux/linux` 标签 `v7.3.8-arch1`（`2eb56d2900bf514f44946ccc8dbf5179fce94fee`）。
+- **7.3.8 起不再做"去 Arch 化"**：直接沿用上游树（`EXTRAVERSION = -arch1`、
+  `kernel/fork.c` 的 `unprivileged_userns_clone` 补丁、`Documentation/.renames.txt` 全部保留）。
+  好处是基线可与上游逐字节对照；代价是 kernelrelease 里带 `-arch1`：
+
+  `7.3.8-arch1` + `-1`(pkgrel) + `-oneplus8`(pkgbase 去掉 linux) → **`7.3.8-arch1-1-oneplus8+`**
+- 7.3.6 → 7.3.8 上游改动：1476 文件、+25001/-9731；本仓库补丁涉及的文件在其中**全部未变**，
+  因此 9 个补丁可无冲突叠加。
 - 设备支持层来自 [Xo666/mainline-instantnoodle](https://github.com/Xo666/mainline-instantnoodle)，
   再叠加本仓库自己的修复（见内核仓库 `README.md` 的 "Our fixes" 一节）。
-- **`imx471` 冲突**：7.3.6 上游自带一个 `drivers/media/i2c/imx471.c`（Intel ACPI/CCI 驱动，没有
+- **`imx471` 冲突**：7.3.x 上游自带一个 `drivers/media/i2c/imx471.c`（Intel ACPI/CCI 驱动，没有
   `of_match_table`，无法绑定任何 DT 节点）。因此本仓库的前摄驱动改名为
   `drivers/media/i2c/imx471_op8.c`，使用独立符号 `CONFIG_VIDEO_IMX471_OP8`，两者可同时编译。
 - 配置：`config` 由 `make ARCH=arm64 LLVM=1 olddefconfig` 重新生成，已确认幂等。
@@ -62,12 +62,12 @@
 ## PKGBUILD 关键信息
 
 - `pkgbase=linux-oneplus8`
-- `pkgver=7.3.6`，`pkgrel=1`
+- `pkgver=7.3.8`，`pkgrel=1`
 - `arch=('aarch64')`；本机就是 aarch64，**原生编译**（不是交叉编译）
 - 内核源码来源固定到提交：
-  - `git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=b7c148dd0f4c49df813f9635284f42583f2f2b4c`
+  - `git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=468952f136657b0e12918260093aafcfe5c8817c`
 - 实际内核 release 由 `prepare()` 写入的 localversion 决定：
-  `7.3.6` + `-1`（pkgrel）+ `-oneplus8`（pkgbase 去掉 `linux`）→ **`7.3.6-1-oneplus8+`**
+  `7.3.8-arch1` + `-1`（pkgrel）+ `-oneplus8`（pkgbase 去掉 `linux`）→ **`7.3.8-arch1-1-oneplus8+`**
 - 构建工具链：`clang` / `lld` / `llvm` / `pahole`（BTF 需要）。本机没有 root，
   已把包解压到 `.build-test/tc/usr` 使用：
   ```
@@ -102,6 +102,26 @@
 
 ## 已执行操作
 
+### 7.3.8 这一轮（2026-12-07）
+
+1. 用 `gitbare/linux-7.3.6-arch` 这个 7.3.6 浅边界仓库增量取 `v7.3.8-arch1`
+   （`fetch --depth=2000`，只多占 316 MB），得到 2000 条真实上游提交。
+2. 从边界仓库 clone 出 `linux-op8-738`，把 9 个 OnePlus 补丁 cherry-pick 到
+   `v7.3.8-arch1` 上，**零冲突**（上游 7.3.6→7.3.8 未触及这些文件）。
+3. 生成 7.3.8 的 `config`：与 7.3.6 仅差版本注释、2 个新 erratum、
+   `CONFIG_PHY_GOOGLE_USB` 消失；幂等已验证。
+4. 完整构建：`Image` 49,820,160 B（sha256 `5be217ad…`）、`Image.gz` 16,714,750 B、
+   `vmlinux` 384,825,720 B、582 个 `.ko`、两个板级 DTB；0 error / 0 warning。
+   kernelrelease = `7.3.8-arch1-1-oneplus8+`。
+5. 放弃真实历史、改回 squash-root（浅克隆无法推送），force-with-lease 覆盖 `master`
+   到 `468952f136657b0e12918260093aafcfe5c8817c`；旧 tip 保底为
+   `backup/7.3.6-squash` / `v7.3.6-op8-squashed`。
+6. `makepkg --noextract --nodeps -f` 出包：`linux-oneplus8 7.3.8-1`
+   （49,334,745 B，sha256 `c4eb631b…`）与 `linux-oneplus8-headers 7.3.8-1`
+   （176,611,553 B）；包内 `boot/Image` 与源码树逐字节一致。
+
+### 7.3.6 那一轮
+
 1. 克隆打包仓库与内核源码仓库；确认两边 clean 且 PKGBUILD pin 与 HEAD 一致。
 2. 从 `archlinux/linux` 取 `v7.2.4-arch1` / `v7.3.6-arch1` 两个标签做对比，确认旧基线
    只是"上游 7.2.4 去掉 Arch 补丁"。
@@ -113,6 +133,11 @@
 6. 推送内核仓库：先推 `v7.2.4-op8` 标签与 `backup/7.2.4-stack` 分支保住旧历史，
    再 force-with-lease 覆盖 `master`。
 7. 打包仓库 `origin` 与内核仓库 `origin` 均改为 `https://github.com/...`（加速地址不支持上传）。
+8. 修掉两个真实缺陷：GRUB 片段发出 `root=UUID=`（内核根本没有 UUID= 解析器，
+   导致 `VFS: Unable to mount root fs` panic）、`imx471_op8` 与上游 `imx471`
+   驱动同名（`already registered, aborting`，前摄不 probe）。
+9. 再修 `savedefault` 守卫：`save_default_entry` 是 shell **函数**不是变量，
+   `${save_default_entry:-}` 恒为空，导致第一个菜单项从不写 `savedefault`。
 
 ## 后续建议
 
@@ -120,8 +145,14 @@
   并 bump `pkgrel`（或 `pkgver`）。
 - 改了 `config` 记得更新 `sha256sums`；`grub-oneplus8.fragment`、
   `oneplus8-grub-update`、`90-oneplus8-grub.hook` 目前用 `SKIP`。
-- 发布前建议用真正的 `clang`/`lld`/`pahole` 跑一次 `makepkg -A`（本机无 root，
-  `makepkg` 的 `package()` 会因无法 chown 失败，只能用 `bsdtar --owner=0 --group=0` 手工打包）。
+- **`makepkg` 在本机是可以用的**（裸机跑 `makepkg` 会报 "Running makepkg as root is not allowed"，
+  但普通用户 + fakeroot 正常，`bsdtar -tvf` 里所有者是 `0 root root`）。之前以为不行，
+  是因为大量 `cp -a` 保留属主的复制会踩 fakeroot；从空目录建包没问题。
+- 用 `--noextract` 时 **`prepare()` 会被整个跳过**！必须在调用前手工写好
+  `localversion.10-pkgrel`（`-1`）和 `localversion.20-pkgname`（`-oneplus8`），
+  否则 `package_linux-oneplus8-headers()` 会因 `install: cannot stat 'localversion.*'` 失败（exit 4）。
 - 共存版实验包 `linux-oneplus8-736`（写 `/boot/Image-7.3.6`，不碰 `/boot/Image`）
   仍在 `pkgs/` 下，与正式包互不冲突；正式包安装前建议先 `pacman -R linux-oneplus8-736`。
-- 注意：`linux-op8` 被打包仓库忽略；在打包仓库中操作 git 不会包含内核源码树。
+- 注意：`linux-op8` 与 `linux-op8-738` 都被打包仓库 `.gitignore` 忽略；
+  在打包仓库中操作 git 不会包含内核源码树。做 `makepkg` 前把 `src/linux-op8`
+  软链指向当前要打的那棵树（`--noextract` 依赖这一步）。

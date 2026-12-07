@@ -8,7 +8,7 @@
 pkgbase=linux-oneplus8
 _srcname=linux-7.3
 _desc="OnePlus 8 (instantnoodle) mainline kernel"
-pkgver=7.3.6
+pkgver=7.3.8
 pkgrel=1
 arch=('aarch64')
 url="http://www.kernel.org/"
@@ -16,19 +16,19 @@ license=('GPL-2.0-only')
 makedepends=('kmod' 'inetutils' 'bc' 'git' 'dtc' 'python'
              'clang' 'lld' 'llvm')
 options=('!strip')
-# OnePlus 8 kernel tree (upstream Linux 7.3.6 + oneplus8 support commits):
+# OnePlus 8 kernel tree (upstream Linux 7.3.8 + oneplus8 support commits):
 #   https://github.com/xe5700/archlinux-linux-mainline-oneplus8
 # The tree is pinned to an exact commit so builds are reproducible.
 # After pushing new commits, bump pkgrel and update the commit fragment
 # below. Use '#branch=master' instead to always track the tip of master.
-source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=b7c148dd0f4c49df813f9635284f42583f2f2b4c"
+source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=468952f136657b0e12918260093aafcfe5c8817c"
         'config'
         'linux.preset'
         'grub-oneplus8.fragment'
         'oneplus8-grub-update'
         '90-oneplus8-grub.hook')
 sha256sums=('SKIP'
-            '58f850ed69ea5d18a199b3959ee1e67d0169818f3a828b5660d2d79a9868d292'
+            'a224df8a9853e2428eed6c1bb294be7cd6e1334b35e68c710d60b18d90147419'
             '73fdca55e375b3f44831b010242a0c28dd389d8085c06abb4b5d75b2ed4c2372'
             'SKIP'
             'SKIP'
