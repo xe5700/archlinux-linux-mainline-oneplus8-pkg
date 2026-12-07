@@ -43,9 +43,13 @@
 ## 7.3.8 升级说明
 
 - 基线：`archlinux/linux` 标签 `v7.3.8-arch1`（`2eb56d2900bf514f44946ccc8dbf5179fce94fee`）。
-- **7.3.8 起不再做"去 Arch 化"**：直接沿用上游树（`EXTRAVERSION = -arch1`、
-  `kernel/fork.c` 的 `unprivileged_userns_clone` 补丁、`Documentation/.renames.txt` 全部保留）。
-  好处是基线可与上游逐字节对照；代价是 kernelrelease 里带 `-arch1`：
+- **Arch 补丁完整保留**：7.3.8 基线就是上游树本身，与 `v7.3.8-arch1` 的 tree 哈希
+  完全相同（`6c7fa89fe3522bb417283b438147e144f0549ac3`），
+  `EXTRAVERSION = -arch1`、`kernel/fork.c` 的 `unprivileged_userns_clone`、
+  `Documentation/.renames.txt` 一个都没动。
+  （旧的 7.3.6 树恰恰相反——当年做过"去 Arch 化"，删了那 25 行 userns 补丁、
+  清空了 `EXTRAVERSION`；本轮升级已经把这笔账还上。）
+  代价是 kernelrelease 里带 `-arch1`：
 
   `7.3.8-arch1` + `-1`(pkgrel) + `-oneplus8`(pkgbase 去掉 linux) → **`7.3.8-arch1-1-oneplus8+`**
 - 7.3.6 → 7.3.8 上游改动：1476 文件、+25001/-9731；本仓库补丁涉及的文件在其中**全部未变**，
