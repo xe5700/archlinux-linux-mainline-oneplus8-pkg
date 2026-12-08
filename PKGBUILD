@@ -9,7 +9,7 @@ pkgbase=linux-oneplus8
 _srcname=linux-7.3
 _desc="OnePlus 8 (instantnoodle) mainline kernel"
 pkgver=7.3.8
-pkgrel=1
+pkgrel=2
 arch=('aarch64')
 url="http://www.kernel.org/"
 license=('GPL-2.0-only')
@@ -21,7 +21,7 @@ options=('!strip')
 # The tree is pinned to an exact commit so builds are reproducible.
 # After pushing new commits, bump pkgrel and update the commit fragment
 # below. Use '#branch=master' instead to always track the tip of master.
-source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=3813b5723fa55a377cb505dc0d3be5f80c140583"
+source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=83a1186a4c0bab09439758f722b7e6b054ae2627"
         'config'
         'linux.preset'
         'grub-oneplus8.fragment'
