@@ -3,7 +3,7 @@
 ## 工作区
 
 - 路径：`/home/xe5700/projects/oneplus8-kernel-mainline`
-- 当前状态：内核已升级到 **Linux 7.3.8**，打包仓库与内核源码仓库均已推送到 GitHub。
+- 当前状态：内核已升级到 **Linux 7.3.9**（`7.3.9-arch1-1-oneplus8+`），打包仓库与内核源码仓库均已推送到 GitHub。
 
 ## 仓库概览
 
@@ -13,7 +13,7 @@
 - 分支：`main`
 - 关键文件：
   - `PKGBUILD`：Arch Linux 打包脚本，目标包 `linux-oneplus8` / `linux-oneplus8-headers`
-  - `config`：内核配置（7.3.8，clang 23 / LLD 23）
+  - `config`：内核配置（7.3.9，clang 23 / LLD 23）
   - `linux-oneplus8.install`：安装钩子
   - `linux.preset`：mkinitcpio preset 模板
   - `grub-oneplus8.fragment`：GRUB 片段模板 → 安装为 `/etc/grub.d/09_oneplus8`
@@ -27,11 +27,13 @@
 - 路径：`./linux-op8`
 - 远程：`origin` -> `https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git`
 - 分支：`master`
-- 当前 HEAD：`3813b5723fa55a377cb505dc0d3be5f80c140583`（`docs: README — bump to 7.3.8, note the real upstream history`）
+- 当前 HEAD：`d6394f864be8aa7095055c3dd235bcc90c2516da`（`docs: README — bump to 7.3.9, drop the 6.19 stanza`）
 - 历史结构（**29 个提交，单根、连续**，保留我们自己的全部迭代记录）：
   - 7.2.4 轮（8）：`5281b647a` Linux 7.2.4 baseline → … → `680827b26` update: add license
   - 7.3.6 轮（10）：`c799e3031` Linux 7.3.6 baseline → … → `ae47ada3c` imx471_op8 distinct driver name
   - 7.3.8 轮（11）：`8a00b1561` Linux 7.3.8 baseline → … → `3813b5723` README bump to 7.3.8
+  - 7.3.8-3 充电修复：`30bb580af` power: supply: program fast charge current and rerun AICL
+  - 7.3.9 轮（12）：`6bf6bad59` Linux 7.3.9 baseline → … → `d6394f864` README bump to 7.3.9
   - 每一轮的 baseline 都只是"上一轮 tip 的子提交"，所以 `git log` 是一条直线、只有一个根。
 - 保底引用：
   - 分支 `backup/7.2.4-stack` = `680827b262fb9ee4b7fef6987e6e5ed2066a75fa`，标签 `v7.2.4-op8` = 同一提交
@@ -41,6 +43,20 @@
   浅克隆仓库无法推送到非浅远端（`shallow update not allowed`），全量 unshallow 要 6.7 GB；
   上游内容通过 baseline 提交的 tree 逐字节保证（7.3.8 基线与 `v7.3.8-arch1` tree 哈希相同）。
 - 说明：`linux-op8/` 是独立 git 仓库，同时被打包仓库 `.gitignore` 中的 `/linux-op8/` 规则忽略。
+
+## 7.3.9 升级说明
+
+- 基线：`archlinux/linux` 标签 `v7.3.9-arch1`（`66bdd6483eb1828fbe3f16bddd73a49a9ec5e1c0`），
+  基线提交 `6bf6bad59` 的 tree 与之逐字节一致（`ab74ef2d4db73ce5e6a8a02172497b82d77478a0`）。
+- 上游 7.3.8→7.3.9：514 个提交、503 个文件、+6634/−2562；与 12 个设备层提交涉及的文件**无重叠**，
+  cherry-pick 零冲突，设备层文件与 7.3.8 树逐字节相同。
+- `config` 相对 7.3.8 只多 4 行（版本注释 + olddefconfig 补的 6 个 `..._is_not_set` 行；
+  `CONFIG_OPLUS_TRIKEY_*`、`CONFIG_IST_UP`、`CONFIG_MXM_*` 等）。
+- kernelrelease：`7.3.9-arch1` + `-1`(pkgrel) + `-oneplus8`(pkgbase 去掉 linux) → **`7.3.9-arch1-1-oneplus8+`**。
+- 包：`linux-oneplus8 7.3.9-1`（49,353,527 B，sha256 `2da560a0…`）、
+  `linux-oneplus8-headers 7.3.9-1`（176,642,799 B，sha256 `0960e600…`）。
+- 安装脚本：`.build-test/install-739.sh`（OLDVER=7.3.8-arch1-3-oneplus8+，NEWVER=7.3.9-arch1-1-oneplus8+）。
+- 充电修复（`30bb580af`）随 7.3.9 原样迁移，未改 AICL 参数。
 
 ## 7.3.8 升级说明
 
@@ -107,6 +123,20 @@
   `oneplus8-grub-update` 失败也不会让 pacman 事务失败。
 
 ## 已执行操作
+
+### 7.3.9 这一轮（2026-12-19）
+
+1. 先把 7.3.8-3 已发布的两处充电改动提交为 `30bb580af`（`power: supply: program fast charge current and rerun AICL`），
+   打 `v7.3.8-3-op8` 标签与 `backup/7.3.8-round` 分支保底。
+2. `git fetch --depth=600` 取 `v7.3.9-arch1`；用 `git commit-tree`（父 = 30bb580af）建 7.3.9 基线 `6bf6bad59`，
+   tree 与上游 tag 逐字节相同。
+3. 12 个设备层提交（`8a00b1561..backup/7.3.8-round`）`git cherry-pick -x --stdin` 零冲突迁移。
+4. README 改成 7.3.9（`d6394f864`）；`olddefconfig` 重生成 config（只差版本注释 + 6 个 not-set 行）。
+5. 完整构建（`.build-test/build739/run.sh`）：`Image` 49,885,696 B、`Image.gz` 16,720,680 B、
+   582 个 `.ko`、两个板级 DTB；0 error。kernelrelease `7.3.9-arch1-1-oneplus8+`。
+6. `makepkg --noextract --nodeps -f` 出包 7.3.9-1，包内 `boot/Image` 与源码树逐字节一致。
+7. 推送内核仓库 `round739` → `origin/master`（fast-forward `83a1186a4..d6394f864`）。
+8. 打包仓库 `PKGBUILD` pkgver=7.3.9 / pkgrel=1 / commit=d6394f864 / config sha256 已更新。
 
 ### 7.3.8 这一轮（2026-12-07）
 

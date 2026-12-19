@@ -1,6 +1,6 @@
 #
 # Automatically generated file; DO NOT EDIT.
-# Linux/arm64 7.3.8-arch1 Kernel Configuration
+# Linux/arm64 7.3.9-arch1 Kernel Configuration
 #
 CONFIG_CC_VERSION_TEXT="clang version 23.1.5"
 CONFIG_GCC_VERSION=0
@@ -2332,6 +2332,12 @@ CONFIG_PCI_ENDPOINT_TEST=m
 CONFIG_NTSYNC=m
 # CONFIG_VCPU_STALL_DETECTOR is not set
 # CONFIG_NSM is not set
+# CONFIG_OPLUS_TRIKEY_HALL is not set
+# CONFIG_OPLUS_TRIKEY_MAIN is not set
+# CONFIG_IST_UP is not set
+# CONFIG_IST_DOWN is not set
+# CONFIG_MXM_UP is not set
+# CONFIG_MXM_DOWN is not set
 # CONFIG_C2PORT is not set
 
 #
@@ -3124,6 +3130,7 @@ CONFIG_INPUT_MISC=y
 # CONFIG_INPUT_AD714X is not set
 # CONFIG_INPUT_ATMEL_CAPTOUCH is not set
 # CONFIG_INPUT_AW86927 is not set
+# CONFIG_INPUT_AW8697 is not set
 # CONFIG_INPUT_BMA150 is not set
 # CONFIG_INPUT_E3X0_BUTTON is not set
 CONFIG_INPUT_PM8941_PWRKEY=y
@@ -4572,6 +4579,7 @@ CONFIG_VIDEO_CAMERA_SENSOR=y
 # CONFIG_VIDEO_IMX415 is not set
 CONFIG_VIDEO_IMX471=y
 # CONFIG_VIDEO_IMX678 is not set
+# CONFIG_VIDEO_IMX481 is not set
 CONFIG_VIDEO_IMX471_OP8=y
 # CONFIG_VIDEO_MT9M001 is not set
 # CONFIG_VIDEO_MT9M111 is not set
@@ -7597,6 +7605,7 @@ CONFIG_IIO_ST_MAGN_SPI_3AXIS=m
 # CONFIG_SI7210 is not set
 # CONFIG_TI_TMAG5273 is not set
 # CONFIG_YAMAHA_YAS530 is not set
+# CONFIG_SENSORS_MMC56X3 is not set
 # end of Magnetometer sensors
 
 #
