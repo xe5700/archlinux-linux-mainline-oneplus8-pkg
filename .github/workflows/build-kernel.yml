@@ -144,6 +144,13 @@ jobs:
           sudo mkdir -p /arch
           sudo tar -xpf /tmp/alarm.tar.gz -C /arch
           rm -f /tmp/alarm.tar.gz
+          # 必须把 /arch bind 到自己：chroot 里的 pacman 读 /proc/self/mountinfo
+          # （bind 进来的是宿主那份），条目路径是宿主视角，找不到匹配
+          # /var/cache/pacman/pkg 的挂载点，于是
+          #   error: could not determine cachedir mount point …
+          #   error: failed to commit transaction (not enough free disk space)
+          # 即使宿主有 117G 可用。arch-chroot 脚本同样先做这一步。
+          sudo mount --bind /arch /arch
           sudo mount --bind /proc /arch/proc
           sudo mount --bind /sys /arch/sys
           sudo mount --bind /dev /arch/dev
@@ -170,6 +177,11 @@ jobs:
             || echo "!! chroot 内仍解析不了 mirror.archlinuxarm.org"
           sudo chroot /arch /usr/bin/getent hosts github.com \
             || echo "!! chroot 内仍解析不了 github.com"
+          echo "--- 磁盘自检（宿主观）---"
+          df -h / | tail -1
+          echo "--- chroot 内 pacman 视角的可用空间 ---"
+          sudo chroot /arch /usr/bin/df -h /var/cache/pacman/pkg 2>&1 | tail -2 \
+            || echo "(chroot 内 df 不可用，不影响 pacman)"
           # 预装 PKGBUILD 的 makedepends。否则 makepkg 会以 builder 身份尝试
           # sudo pacman 装依赖，多一层不确定性。
           sudo chroot /arch /bin/bash -lc '
