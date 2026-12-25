@@ -201,10 +201,30 @@ jobs:
           # 只带 git 跟踪的文件（PKGBUILD / config / grub 片段等）。工作区里
           # src/ pkg/ linux-op8-738/ 都已被 .gitignore 排除，不能整目录 cp。
           git archive HEAD | sudo tar -x -C /arch/build
+          # Arch Linux ARM 的 /etc/makepkg.conf:161 是 PKGEXT='.pkg.tar.xz'，
+          # 且 MAKEFLAGS 停在注释态（:56 #MAKEFLAGS="-j2"）。makepkg 会 source
+          # 这个文件，所以必须直接改文件，改环境变量没用。
+          # 试跑 51734793512 两个包都建好了（Finished making: linux-oneplus8
+          # 7.3.9-2），却因扩展名不匹配被下游 cp 判为不存在：
+          #   cp: cannot stat '/arch/build/*.pkg.tar.zst': No such file or directory
+          # bin 分支 PKGBUILD 硬编码了 Release 资产名 .zst，两边必须统一。
+          sudo sed -i -E "s|^PKGEXT=.*|PKGEXT='.pkg.tar.zst'|" /arch/etc/makepkg.conf
+          if ! sudo grep -q '^MAKEFLAGS=' /arch/etc/makepkg.conf; then
+            echo "MAKEFLAGS=\"-j$(nproc)\"" | sudo tee -a /arch/etc/makepkg.conf >/dev/null
+          fi
+          echo "--- 生效的 makepkg 配置 ---"
+          sudo grep -nE '^PKGEXT|^MAKEFLAGS' /arch/etc/makepkg.conf
           cat > /tmp/op8-build.sh <<'EOS'
           set -euo pipefail
           cd /build
-          makepkg --noconfirm --clean --noprogress 2>&1 | tail -40
+          # 不再管道给 tail：tail 会缓冲全部输出到结束，中途看不到进度。
+          # 落盘后由外层读取，构建失败时也能拿到完整上下文。
+          makepkg --noconfirm --clean --noprogress > /build/makepkg.log 2>&1 || {
+            echo "=== makepkg 失败，完整日志尾部 ==="
+            tail -60 /build/makepkg.log
+            exit 1
+          }
+          tail -25 /build/makepkg.log
           EOS
           sudo install -m 755 /tmp/op8-build.sh /arch/build.sh
           # builder 用户在 chroot 里才创建，所以 chown 必须在 chroot 内做。
@@ -214,7 +234,12 @@ jobs:
             # makepkg 拒绝以 root 运行（/usr/bin/makepkg:1240 EUID==0 检查）。
             su builder -c "bash /build.sh"
           '
-          sudo cp /arch/build/*.pkg.tar.zst "$GITHUB_WORKSPACE/"
+          echo "--- chroot 内的产物 ---"
+          sudo ls -la /arch/build/*.pkg.tar.* || true
+          sudo cp /arch/build/*.pkg.tar.zst "$GITHUB_WORKSPACE/" || {
+            echo "::error::chroot 内没有 .pkg.tar.zst 产物（上面 ls 已列出实际文件）"
+            exit 1
+          }
           sudo chown "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"/*.pkg.tar.* 2>/dev/null || true
           ls -la *.pkg.tar.*
 
