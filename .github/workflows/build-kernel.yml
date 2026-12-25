@@ -138,7 +138,10 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends zstd
+          # libarchive-tools 提供 bsdtar，宿主（Ubuntu）默认没有它，校验产物步
+          # 要用它读 .pkg.tar.zst 里的 boot/Image。试跑 51747645943 在校验步
+          # 挂掉：bsdtar: command not found → exit 127（构建步本身已成功）。
+          sudo apt-get install -y -qq --no-install-recommends zstd libarchive-tools
           curl -fsSL -o /tmp/alarm.tar.gz \
             http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
           sudo mkdir -p /arch
@@ -251,6 +254,12 @@ jobs:
           for f in "$kern" "$hdr"; do
             [ -f "$f" ] || { echo "::error::缺少产物 $f"; exit 1; }
           done
+          # 缺 bsdtar 时管道会静默产出空输入的哈希（e3b0c442…），那是假结果，
+          # 必须先确认工具在，再算哈希。
+          command -v bsdtar >/dev/null || {
+            echo "::error::宿主没有 bsdtar（需要 libarchive-tools），无法校验产物"
+            exit 1
+          }
           echo "包内内核镜像 sha256:"
           bsdtar -xOf "$kern" boot/Image | sha256sum | tee -a "$GITHUB_STEP_SUMMARY"
           echo "模块数: $(bsdtar -tf "$kern" | grep -c '\.ko\.zst$')"
