@@ -89,3 +89,7 @@ arch/*/include/generated/
 /.build-test/
 /linux-op8-738/
 /xo666-src/
+
+# ── bin 分支：makepkg 下载的预编译包（226MB，不入库）─────────────
+/kernel-pkg
+/headers-pkg

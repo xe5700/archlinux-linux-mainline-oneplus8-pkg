@@ -1,73 +1,60 @@
 # Maintainer: xe5700 <xe5700@outlook.com>
 # OnePlus 8 (instantnoodle / instantnoodlep) mainline kernel for aarch64
 #
-# NOTE: this package is arch=(aarch64). To build it on an x86_64 host
-# (cross-compile with clang/LLVM), run:  makepkg -A
-# (or --ignorearch), which is what this tree is set up for.
+# 这是 **bin** 版：不编译内核，直接下载本项目 GitHub Release 上的预编译包，
+# 解包后重新封装成 pacman 包。适合没有交叉编译环境、或不想等 20 分钟编译的用户。
+#
+#   安装 bin 版：   makepkg -si
+#   源码版（main）：makepkg -A   （x86_64 主机交叉编译）
+#
+# 预编译包由 main 分支的 PKGBUILD 构建，版本号必须与下面的 _rel 一致。
 
 pkgbase=linux-oneplus8
-_srcname=linux-7.3
 _desc="OnePlus 8 (instantnoodle) mainline kernel"
 pkgver=7.3.9
 pkgrel=1
+
+# Release tag 与资产名。升级版本时同步改这四行和 sha256sums。
+_rel="v${pkgver}-${pkgrel}"
+_baseurl="https://github.com/xe5700/archlinux-linux-mainline-oneplus8-pkg/releases/download/${_rel}"
+_kernpkg="linux-oneplus8-${pkgver}-${pkgrel}-aarch64.pkg.tar.zst"
+_hdrmpkg="linux-oneplus8-headers-${pkgver}-${pkgrel}-aarch64.pkg.tar.zst"
+
 arch=('aarch64')
-url="http://www.kernel.org/"
+url="https://github.com/xe5700/archlinux-linux-mainline-oneplus8"
 license=('GPL-2.0-only')
-makedepends=('kmod' 'inetutils' 'bc' 'git' 'dtc' 'python'
-             'clang' 'lld' 'llvm')
 options=('!strip')
-# OnePlus 8 kernel tree (upstream Linux 7.3.8 + oneplus8 support commits):
-#   https://github.com/xe5700/archlinux-linux-mainline-oneplus8
-# The tree is pinned to an exact commit so builds are reproducible.
-# After pushing new commits, bump pkgrel and update the commit fragment
-# below. Use '#branch=master' instead to always track the tip of master.
-source=("linux-op8::git+https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git#commit=d6394f864be8aa7095055c3dd235bcc90c2516da"
-        'config'
-        'linux.preset'
-        'grub-oneplus8.fragment'
-        'oneplus8-grub-update'
-        '90-oneplus8-grub.hook')
-sha256sums=('SKIP'
-            'ebd6721c1a9c5421069f2826a1fbb7bc0d554d88dc3dbb098e0b1cebf8da1b14'
-            '73fdca55e375b3f44831b010242a0c28dd389d8085c06abb4b5d75b2ed4c2372'
-            'SKIP'
-            'SKIP'
+# bin 版不需要编译工具链；libarchive(bsdtar) 属于 base。
+makedepends=()
+
+source=("kernel-pkg::${_baseurl}/${_kernpkg}"
+        "headers-pkg::${_baseurl}/${_hdrmpkg}"
+        'linux-oneplus8.install')
+sha256sums=('8352bd09a94b3def141fc7f1e998daa200a1b2151c033cefd2dfbef6c20fac00'
+            '5b303f6bdf7087fec7429b00cd89cca5f2ec52de3f67279f8266cd3351e5f2c6'
             'SKIP')
 
-prepare() {
-  cd "${srcdir}/linux-op8"
-
-  echo "Setting version..."
-  echo "-$pkgrel" > localversion.10-pkgrel
-  echo "${pkgbase#linux}" > localversion.20-pkgname
-
-  cat "${srcdir}/config" > ./.config
-
-  # Settle newly introduced Kconfig symbols without prompting.  Otherwise
-  # "make prepare" in build() asks questions on a tty and fails with
-  # "Error in reading or end of file" when stdin is not interactive.
-  make ARCH=arm64 LLVM=1 olddefconfig
+# 从预编译包里解出文件树，丢掉 pacman 自己的元数据文件。
+# 符号链接（headers 包里有很多）由 bsdtar 原样保留。
+_extract_pkg() {
+  local src="$1" dest="$2"
+  # --no-same-owner: 预编译包里的属主是 root，普通用户解包时 chown 会失败。
+  # 真正的属主由 makepkg 的 fakeroot 在打包阶段记录。
+  bsdtar -x -o -f "$src" -C "$dest" \
+    --exclude='.PKGINFO' \
+    --exclude='.MTREE' \
+    --exclude='.BUILDINFO' \
+    --exclude='.INSTALL'
 }
 
-build() {
-  cd "${srcdir}/linux-op8"
-
-  export ARCH=arm64
-  export LLVM=1          # use clang/ld.lld for cross compilation
-
-  # get kernel version
-  make prepare
-  make -s kernelrelease > version
-
-  # build!
-  unset LDFLAGS
-  make ${MAKEFLAGS} Image Image.gz modules
-  # Generate device tree blobs with symbols to support applying device tree overlays in U-Boot
-  make ${MAKEFLAGS} DTC_FLAGS="-@" dtbs
+# 内核模块目录名即 kernelrelease（例：7.3.9-arch1-1-oneplus8+）。
+_kernver() {
+  find "$pkgdir/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' \
+    | head -1
 }
 
 _package() {
-  pkgdesc="The Linux Kernel and modules - ${_desc}"
+  pkgdesc="The Linux Kernel and modules - ${_desc} (prebuilt)"
   depends=('coreutils' 'kmod' 'mkinitcpio>=0.7')
   optdepends=(
     'linux-firmware: firmware images needed for some devices'
@@ -78,138 +65,34 @@ _package() {
   conflicts=('linux')
   install=${pkgname}.install
 
-  cd "${srcdir}/linux-op8"
-  local kernver="$(<version)"
-  local modulesdir="$pkgdir/usr/lib/modules/$kernver"
+  _extract_pkg "${srcdir}/kernel-pkg" "$pkgdir"
 
-  echo "Installing boot image and dtbs..."
-  install -Dm644 arch/arm64/boot/Image{,.gz} -t "${pkgdir}/boot"
-  make INSTALL_DTBS_PATH="${pkgdir}/boot/dtbs" dtbs_install
+  local kernver="$(_kernver)"
+  [ -n "$kernver" ] || { echo "bin: 预编译包里没有 /usr/lib/modules/*" >&2; return 1; }
 
-  echo "Installing modules..."
-  make INSTALL_MOD_PATH="$pkgdir/usr" INSTALL_MOD_STRIP=1 DEPMOD=/doesnt/exist modules_install
+  # 预编译包里保留了指向源码树的 build 链接，bin 版没有源码树可指。
+  rm -f "$pkgdir/usr/lib/modules/$kernver/build"
 
-  # remove build link
-  rm "$modulesdir"/build
-
-  # sed expression for following substitutions
-  local _subst="
-    s|%PKGBASE%|${pkgbase}|g
-    s|%KERNVER%|${kernver}|g
-  "
-
-  # install mkinitcpio preset file
-  # write to a real file instead of `install /dev/stdin`: stat() on a pipe
-  # via /proc/self/fd fails on some hosts.
-  install -d "${pkgdir}/etc/mkinitcpio.d"
-  sed "${_subst}" "${srcdir}/linux.preset" \
-    > "${pkgdir}/etc/mkinitcpio.d/${pkgbase}.preset"
-  chmod 644 "${pkgdir}/etc/mkinitcpio.d/${pkgbase}.preset"
-
-  # GRUB integration.  A device tree must be passed explicitly on this board
-  # (the firmware DTB lacks the 0x80b00000 reservation and the SoC resets on
-  # the first write there), and stock grub-mkconfig never emits a `devicetree`
-  # line.  So ship a fragment that does, named 09_* so it sorts before 10_linux
-  # and therefore becomes the FIRST menu entry -- with GRUB_DEFAULT=saved and no
-  # saved entry, GRUB then boots it by default.
-  echo "Installing GRUB integration..."
-  local _subst_grub="
-    s|%PKGBASE%|${pkgbase}|g
-    s|%KERNVER%|${kernver}|g
-  "
-  install -d "${pkgdir}/etc/grub.d"
-  sed "${_subst_grub}" "${srcdir}/grub-oneplus8.fragment" \
-    > "${pkgdir}/etc/grub.d/09_oneplus8"
-  chmod 755 "${pkgdir}/etc/grub.d/09_oneplus8"
-
-  install -Dm755 "${srcdir}/oneplus8-grub-update" \
-    "${pkgdir}/usr/bin/oneplus8-grub-update"
-  install -Dm644 "${srcdir}/90-oneplus8-grub.hook" \
-    "${pkgdir}/usr/share/libalpm/hooks/90-oneplus8-grub.hook"
-
-  # rather than use another hook (90-linux.hook) rely on mkinitcpio's 90-mkinitcpio-install.hook
-  # which avoids a double run of mkinitcpio that can occur
+  # 触发 mkinitcpio 的 dummy 文件（main 版由 _package 写出）。
   install -d "${pkgdir}/usr/lib/initcpio/"
-  echo "dummy file to trigger mkinitcpio to run" > "${pkgdir}/usr/lib/initcpio/$(<version)"
+  echo "dummy file to trigger mkinitcpio to run" \
+    > "${pkgdir}/usr/lib/initcpio/$kernver"
+
+  echo "bin: kernelrelease = $kernver"
 }
 
 _package-headers() {
-  pkgdesc="Header files and scripts for building modules for linux kernel - ${_desc}"
+  pkgdesc="Header files and scripts for building modules for linux kernel - ${_desc} (prebuilt)"
   provides=("linux-headers=${pkgver}")
   conflicts=('linux-headers')
 
-  cd "${srcdir}/linux-op8"
-  local builddir="$pkgdir/usr/lib/modules/$(<version)/build"
+  _extract_pkg "${srcdir}/headers-pkg" "$pkgdir"
 
-  echo "Installing build files..."
-  install -Dt "$builddir" -m644 .config Makefile Module.symvers System.map \
-    localversion.* version vmlinux
-  install -Dt "$builddir/kernel" -m644 kernel/Makefile
-  install -Dt "$builddir/arch/arm64" -m644 arch/arm64/Makefile
-  cp -r --no-preserve=ownership -t "$builddir" scripts
+  local kernver="$(_kernver)"
+  [ -d "$pkgdir/usr/lib/modules/$kernver/build" ] \
+    || { echo "bin: headers 包里没有 build 目录" >&2; return 1; }
 
-  # add xfs and shmem for aufs building
-  mkdir -p "$builddir"/{fs/xfs,mm}
-
-  echo "Installing headers..."
-  cp -r --no-preserve=ownership -t "$builddir" include
-  cp -r --no-preserve=ownership -t "$builddir/arch/arm64" arch/arm64/include
-  install -Dt "$builddir/arch/arm64/kernel" -m644 arch/arm64/kernel/asm-offsets.s
-  mkdir -p "$builddir/arch/arm"
-  cp -r --no-preserve=ownership -t "$builddir/arch/arm" arch/arm/include
-
-  install -Dt "$builddir/drivers/md" -m644 drivers/md/*.h
-  install -Dt "$builddir/net/mac80211" -m644 net/mac80211/*.h
-
-  # https://bugs.archlinux.org/task/13146
-  install -Dt "$builddir/drivers/media/i2c" -m644 drivers/media/i2c/msp3400-driver.h
-
-  # https://bugs.archlinux.org/task/20402
-  install -Dt "$builddir/drivers/media/usb/dvb-usb" -m644 drivers/media/usb/dvb-usb/*.h
-  install -Dt "$builddir/drivers/media/dvb-frontends" -m644 drivers/media/dvb-frontends/*.h
-  install -Dt "$builddir/drivers/media/tuners" -m644 drivers/media/tuners/*.h
-
-  # https://bugs.archlinux.org/task/71392
-  install -Dt "$builddir/drivers/iio/common/hid-sensors" -m644 drivers/iio/common/hid-sensors/*.h
-
-  echo "Installing KConfig files..."
-  find . -name 'Kconfig*' -exec install -Dm644 {} "$builddir/{}" \;
-
-  echo "Removing unneeded architectures..."
-  local arch
-  for arch in "$builddir"/arch/*/; do
-    [[ $arch = */arm64/ || $arch == */arm/ ]] && continue
-    echo "Removing $(basename "$arch")"
-    rm -r "$arch"
-  done
-
-  echo "Removing documentation..."
-  rm -r "$builddir/Documentation"
-
-  echo "Removing broken symlinks..."
-  find -L "$builddir" -type l -printf 'Removing %P\n' -delete
-
-  echo "Removing loose objects..."
-  find "$builddir" -type f -name '*.o' -printf 'Removing %P\n' -delete
-
-  echo "Stripping build tools..."
-  local file
-  while read -rd '' file; do
-    case "$(file -bi "$file")" in
-      application/x-sharedlib\;*)      # Libraries (.so)
-        strip -v $STRIP_SHARED "$file" ;;
-      application/x-archive\;*)        # Libraries (.a)
-        strip -v $STRIP_STATIC "$file" ;;
-      application/x-executable\;*)     # Binaries
-        strip -v $STRIP_BINARIES "$file" ;;
-      application/x-pie-executable\;*) # Relocatable binaries
-        strip -v $STRIP_SHARED "$file" ;;
-    esac
-  done < <(find "$builddir" -type f -perm -u+x ! -name vmlinux -print0)
-
-  echo "Adding symlink..."
-  mkdir -p "$pkgdir/usr/src"
-  ln -sr "$builddir" "$pkgdir/usr/src/$pkgbase"
+  echo "bin: headers for $kernver"
 }
 
 pkgname=("${pkgbase}" "${pkgbase}-headers")
