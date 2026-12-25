@@ -150,9 +150,26 @@ jobs:
           sudo mount --bind /dev/pts /arch/dev/pts
           # Ubuntu 上 /etc/resolv.conf 是指向 /run/systemd/resolve/stub-resolv.conf
           # 的符号链接，内容是 127.0.0.53 —— chroot 里没有 systemd-resolved，
-          # 照抄会导致 "Could not resolve host"。直接写公共 DNS。
-          printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n' \
-            | sudo tee /arch/etc/resolv.conf >/dev/null
+          # 照抄会导致 "Could not resolve host"。硬编码 8.8.8.8 也不通（试跑
+          # 51733799862 实测）。所以取宿主机真实的上游 nameserver。
+          {
+            grep -h '^nameserver' /run/systemd/resolve/resolv.conf 2>/dev/null || true
+            grep -h '^nameserver' /etc/resolv.conf 2>/dev/null || true
+          } | grep -v '127\.0\.0\.53' | sort -u | head -3 > /tmp/ns.txt
+          if [ ! -s /tmp/ns.txt ]; then
+            echo 'nameserver 8.8.8.8' > /tmp/ns.txt
+          fi
+          echo "chroot nameserver:"; cat /tmp/ns.txt
+          # tarball 里的 /etc/resolv.conf 可能是指向 /run/... 的符号链接，
+          # 直接 tee 会跟随链接写到不存在的路径，必须先删掉。
+          sudo rm -f /arch/etc/resolv.conf
+          sudo cp /tmp/ns.txt /arch/etc/resolv.conf
+          echo "--- chroot /etc/resolv.conf ---"; sudo cat /arch/etc/resolv.conf
+          echo "--- chroot 内 DNS 自检（getent 属于 glibc，Arch 基础系统自带）---"
+          sudo chroot /arch /usr/bin/getent hosts mirror.archlinuxarm.org \
+            || echo "!! chroot 内仍解析不了 mirror.archlinuxarm.org"
+          sudo chroot /arch /usr/bin/getent hosts github.com \
+            || echo "!! chroot 内仍解析不了 github.com"
           # 预装 PKGBUILD 的 makedepends。否则 makepkg 会以 builder 身份尝试
           # sudo pacman 装依赖，多一层不确定性。
           sudo chroot /arch /bin/bash -lc '
