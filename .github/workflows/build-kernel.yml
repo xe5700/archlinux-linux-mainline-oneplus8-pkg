@@ -148,12 +148,20 @@ jobs:
           sudo mount --bind /sys /arch/sys
           sudo mount --bind /dev /arch/dev
           sudo mount --bind /dev/pts /arch/dev/pts
-          sudo cp /etc/resolv.conf /arch/etc/resolv.conf
+          # Ubuntu 上 /etc/resolv.conf 是指向 /run/systemd/resolve/stub-resolv.conf
+          # 的符号链接，内容是 127.0.0.53 —— chroot 里没有 systemd-resolved，
+          # 照抄会导致 "Could not resolve host"。直接写公共 DNS。
+          printf 'nameserver 8.8.8.8\nnameserver 1.1.1.1\n' \
+            | sudo tee /arch/etc/resolv.conf >/dev/null
+          # 预装 PKGBUILD 的 makedepends。否则 makepkg 会以 builder 身份尝试
+          # sudo pacman 装依赖，多一层不确定性。
           sudo chroot /arch /bin/bash -lc '
             set -e
             pacman-key --init
             pacman-key --populate archlinuxarm
-            pacman -Sy --noconfirm --needed base-devel
+            pacman -Syu --noconfirm --needed \
+              base-devel git clang lld llvm dtc python bc inetutils kmod
+            id -u builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
           '
           df -h /arch | tail -1
 
@@ -164,17 +172,20 @@ jobs:
           # 只带 git 跟踪的文件（PKGBUILD / config / grub 片段等）。工作区里
           # src/ pkg/ linux-op8-738/ 都已被 .gitignore 排除，不能整目录 cp。
           git archive HEAD | sudo tar -x -C /arch/build
-          sudo chown -R builder:builder /arch/build
+          cat > /tmp/op8-build.sh <<'EOS'
+          set -euo pipefail
+          cd /build
+          makepkg --noconfirm --clean --noprogress 2>&1 | tail -40
+          EOS
+          sudo install -m 755 /tmp/op8-build.sh /arch/build.sh
+          # builder 用户在 chroot 里才创建，所以 chown 必须在 chroot 内做。
           sudo chroot /arch /bin/bash -lc '
             set -euo pipefail
+            chown -R builder:builder /build /build.sh
             # makepkg 拒绝以 root 运行（/usr/bin/makepkg:1240 EUID==0 检查）。
-            id -u builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
-            chown -R builder:builder /build
-            cd /build
-            sudo -u builder makepkg --noconfirm --clean --noprogress 2>&1 | tail -40
+            su builder -c "bash /build.sh"
           '
-          sudo cp /arch/build/*.pkg.tar.zst "$GITHUB_WORKSPACE/" || \
-            sudo cp /arch/build/*.pkg.tar.xz "$GITHUB_WORKSPACE/"
+          sudo cp /arch/build/*.pkg.tar.zst "$GITHUB_WORKSPACE/"
           sudo chown "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"/*.pkg.tar.* 2>/dev/null || true
           ls -la *.pkg.tar.*
 
