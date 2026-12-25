@@ -1,0 +1,232 @@
+name: build linux-oneplus8
+
+# 在 GitHub 托管的 arm64 runner（ubuntu-24.04-arm）上原生构建，不走交叉编译。
+# 公开仓库可免费使用该 runner。
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 Release tag（例：v7.3.9-2）'
+        required: true
+        default: ''
+      require_grep:
+        description: '要求 pin 的内核树提交里存在该字符串（留空=不检查）。例：tcpm-source-psy'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+
+    steps:
+      - name: 检出打包仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 解析 PKGBUILD 的版本与 pin
+        id: meta
+        run: |
+          set -euo pipefail
+          pkgver=$(grep -oP '^pkgver=\K.*' PKGBUILD)
+          pkgrel=$(grep -oP '^pkgrel=\K.*' PKGBUILD)
+          pin=$(grep -oP 'commit=\K[0-9a-f]{40}' PKGBUILD | head -1)
+          if [ -z "$pkgver" ] || [ -z "$pkgrel" ] || [ -z "$pin" ]; then
+            echo "::error::无法从 PKGBUILD 解析 pkgver/pkgrel/commit pin"
+            exit 1
+          fi
+          echo "pkgver=$pkgver" >> "$GITHUB_OUTPUT"
+          echo "pkgrel=$pkgrel" >> "$GITHUB_OUTPUT"
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+          echo "expected_tag=v${pkgver}-${pkgrel}" >> "$GITHUB_OUTPUT"
+          {
+            echo "pkgver=$pkgver"
+            echo "pkgrel=$pkgrel"
+            echo "pin=$pin"
+            echo "expected_tag=v${pkgver}-${pkgrel}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 决定目标 tag
+        id: tag
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$tag" ]; then
+            echo "::error::未指定 tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "目标 tag: $tag"
+
+      - name: 校验 tag 与 PKGBUILD 版本一致
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.tag.outputs.tag }}" != "${{ steps.meta.outputs.expected_tag }}" ]; then
+            echo "::error::tag ${{ steps.tag.outputs.tag }} 与 PKGBUILD 的 ${{ steps.meta.outputs.expected_tag }} 不一致"
+            exit 1
+          fi
+
+      - name: 拒绝覆盖已存在的 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.tag.outputs.tag }}"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $tag 已存在。为避免用重新构建的包覆盖已发布资产，构建中止。"
+            echo "若确实要重发，请先手动删除该 Release。"
+            exit 1
+          fi
+
+      - name: 确认 pin 的提交在内核树远端可取
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin="${{ steps.meta.outputs.pin }}"
+          if ! gh api "repos/xe5700/archlinux-linux-mainline-oneplus8/commits/$pin" \
+               --silent 2>/dev/null; then
+            echo "::error::pin $pin 在内核树远端不存在。"
+            echo "请先推送内核树（git push origin round739:master），再触发本 workflow。"
+            echo "否则 makepkg 会拉回旧代码，构建出不含最新修复的包。"
+            exit 1
+          fi
+          echo "pin $pin 在远端可取"
+
+      - name: 检查 pin 的提交内容（可选）
+        if: ${{ inputs.require_grep != '' }}
+        run: |
+          set -euo pipefail
+          pin="${{ steps.meta.outputs.pin }}"
+          want="${{ inputs.require_grep }}"
+          tmp=$(mktemp -d)
+          git clone --quiet --no-checkout --filter=blob:none \
+            https://github.com/xe5700/archlinux-linux-mainline-oneplus8.git "$tmp/tree"
+          git -C "$tmp/tree" checkout --quiet "$pin" -- drivers/power/supply
+          if ! grep -rq -- "$want" "$tmp/tree/drivers/power/supply/"; then
+            echo "::error::pin $pin 的 drivers/power/supply 里找不到 '$want'"
+            exit 1
+          fi
+          echo "pin $pin 含 '$want'"
+          rm -rf "$tmp"
+
+      - name: 释放 runner 磁盘空间
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo rm -rf /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          sudo apt-get clean || true
+          df -h / | tail -1
+
+      - name: 准备 Arch Linux ARM aarch64 chroot
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends zstd
+          curl -fsSL -o /tmp/alarm.tar.gz \
+            http://os.archlinuxarm.org/os/ArchLinuxARM-aarch64-latest.tar.gz
+          sudo mkdir -p /arch
+          sudo tar -xpf /tmp/alarm.tar.gz -C /arch
+          rm -f /tmp/alarm.tar.gz
+          sudo mount --bind /proc /arch/proc
+          sudo mount --bind /sys /arch/sys
+          sudo mount --bind /dev /arch/dev
+          sudo mount --bind /dev/pts /arch/dev/pts
+          sudo cp /etc/resolv.conf /arch/etc/resolv.conf
+          sudo chroot /arch /bin/bash -lc '
+            set -e
+            pacman-key --init
+            pacman-key --populate archlinuxarm
+            pacman -Sy --noconfirm --needed base-devel
+          '
+          df -h /arch | tail -1
+
+      - name: 构建
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /arch/build
+          # 只带 git 跟踪的文件（PKGBUILD / config / grub 片段等）。工作区里
+          # src/ pkg/ linux-op8-738/ 都已被 .gitignore 排除，不能整目录 cp。
+          git archive HEAD | sudo tar -x -C /arch/build
+          sudo chown -R builder:builder /arch/build
+          sudo chroot /arch /bin/bash -lc '
+            set -euo pipefail
+            # makepkg 拒绝以 root 运行（/usr/bin/makepkg:1240 EUID==0 检查）。
+            id -u builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
+            chown -R builder:builder /build
+            cd /build
+            sudo -u builder makepkg --noconfirm --clean --noprogress 2>&1 | tail -40
+          '
+          sudo cp /arch/build/*.pkg.tar.zst "$GITHUB_WORKSPACE/" || \
+            sudo cp /arch/build/*.pkg.tar.xz "$GITHUB_WORKSPACE/"
+          sudo chown "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"/*.pkg.tar.* 2>/dev/null || true
+          ls -la *.pkg.tar.*
+
+      - name: 校验产物
+        run: |
+          set -euo pipefail
+          kern="linux-oneplus8-${{ steps.meta.outputs.pkgver }}-${{ steps.meta.outputs.pkgrel }}-aarch64.pkg.tar.zst"
+          hdr="linux-oneplus8-headers-${{ steps.meta.outputs.pkgver }}-${{ steps.meta.outputs.pkgrel }}-aarch64.pkg.tar.zst"
+          for f in "$kern" "$hdr"; do
+            [ -f "$f" ] || { echo "::error::缺少产物 $f"; exit 1; }
+          done
+          echo "包内内核镜像 sha256:"
+          bsdtar -xOf "$kern" boot/Image | sha256sum | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "模块数: $(bsdtar -tf "$kern" | grep -c '\.ko\.zst$')"
+          echo "### 产物校验" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo '```'
+            sha256sum "$kern" "$hdr"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 创建 Release 并上传
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="${{ steps.tag.outputs.tag }}"
+          kern="linux-oneplus8-${{ steps.meta.outputs.pkgver }}-${{ steps.meta.outputs.pkgrel }}-aarch64.pkg.tar.zst"
+          hdr="linux-oneplus8-headers-${{ steps.meta.outputs.pkgver }}-${{ steps.meta.outputs.pkgrel }}-aarch64.pkg.tar.zst"
+          {
+            echo "由 GitHub Actions 在 \`ubuntu-24.04-arm\` 上原生构建（Arch Linux ARM aarch64 chroot）。"
+            echo
+            echo "- 内核树 pin：\`${{ steps.meta.outputs.pin }}\`"
+            echo "- 内核版本：\`${{ steps.meta.outputs.pkgver }}-arch1-${{ steps.meta.outputs.pkgrel }}-oneplus8+\`"
+            echo
+            echo '```'
+            sha256sum "$kern" "$hdr"
+            echo '```'
+            echo
+            echo "## 安装"
+            echo
+            echo '```bash'
+            echo "sudo pacman -U $kern $hdr"
+            echo '```'
+            echo
+            echo "## 重要"
+            echo
+            echo "- GRUB 的 \`root=\` 必须写 \`/dev/sda23\` 或 \`PARTUUID=\`，**不能写 \`UUID=\`**"
+            echo "- 本板必须显式传 device tree"
+            echo "- 包内 \`/etc/grub.d/09_oneplus8\` 与 \`90-oneplus8-grub.hook\` 已处理上述两点"
+          } > /tmp/notes.md
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" \
+            --title "$tag" --notes-file /tmp/notes.md \
+            "$kern" "$hdr"
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json url -q .url
