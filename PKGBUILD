@@ -14,7 +14,7 @@ arch=('aarch64')
 url="http://www.kernel.org/"
 license=('GPL-2.0-only')
 makedepends=('kmod' 'inetutils' 'bc' 'git' 'dtc' 'python'
-             'clang' 'lld' 'llvm')
+             'clang' 'lld' 'llvm' 'pahole')
 options=('!strip')
 # OnePlus 8 kernel tree (upstream Linux 7.3.8 + oneplus8 support commits):
 #   https://github.com/xe5700/archlinux-linux-mainline-oneplus8

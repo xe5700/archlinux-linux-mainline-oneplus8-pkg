@@ -187,12 +187,24 @@ jobs:
             || echo "(chroot 内 df 不可用，不影响 pacman)"
           # 预装 PKGBUILD 的 makedepends。否则 makepkg 会以 builder 身份尝试
           # sudo pacman 装依赖，多一层不确定性。
+          # pahole 不是 makedepends，但必须装：仓库 config 里 CONFIG_DEBUG_INFO_BTF=y
+          # 与 CONFIG_DEBUG_INFO_BTF_MODULES=y，make olddefconfig 会用 pahole
+          # 探测 BTF 能力；chroot 里没有它就会得到 CONFIG_PAHOLE_VERSION=0，
+          # 然后 8 个依赖 BTF 的选项被静默关掉（实测 cfg 差异，BTF/pahole 相关 12 处）：
+          #   CONFIG_DEBUG_INFO_BTF / _BTF_MODULES / FUNCTION_TRACE_ARGS /
+          #   IO_URING_BPF_OPS / PROBE_EVENTS_BTF_ARGS 等
+          # 后果是 v7.3.9-2 的 Image 比 v7.3.9-1 小 7 MB
+          # （42740224 B vs 49885696 B），唯一字符串数 275993 → 143434。
+          # 本机 12-24 那版用的是 CONFIG_PAHOLE_VERSION=132，
+          # ALARM extra 仓库的 pahole 1:1.32-1 正好对应。
           sudo chroot /arch /bin/bash -lc '
             set -e
             pacman-key --init
             pacman-key --populate archlinuxarm
             pacman -Syu --noconfirm --needed \
-              base-devel git clang lld llvm dtc python bc inetutils kmod
+              base-devel git clang lld llvm dtc python bc inetutils kmod pahole
+            echo "--- pahole 版本 ---"
+            pahole --version || echo "!! pahole 不可用，BTF 会被 olddefconfig 关掉"
             id -u builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
           '
           df -h /arch | tail -1
@@ -228,6 +240,17 @@ jobs:
             exit 1
           }
           tail -25 /build/makepkg.log
+          # 仓库 config 要求 CONFIG_DEBUG_INFO_BTF=y。缺 pahole 时
+          # olddefconfig 会静默关掉它，产物功能不全却不报错。这里只做尽力而为
+          # 的早期提示（--clean 可能已清掉 src），权威判定在「校验产物」步
+          # 读 headers 包里的 build/.config。
+          if [ -f /build/src/linux-op8/.config ]; then
+            grep -E '^CONFIG_(PAHOLE_VERSION|DEBUG_INFO_BTF)' /build/src/linux-op8/.config || true
+            grep -q '^CONFIG_DEBUG_INFO_BTF=y' /build/src/linux-op8/.config \
+              || echo "!! 警告：src/.config 里 CONFIG_DEBUG_INFO_BTF 未生效（pahole 缺失？）"
+          else
+            echo "(src/linux-op8/.config 已清理，以 headers 包为准)"
+          fi
           EOS
           sudo install -m 755 /tmp/op8-build.sh /arch/build.sh
           # builder 用户在 chroot 里才创建，所以 chown 必须在 chroot 内做。
@@ -263,6 +286,20 @@ jobs:
           echo "包内内核镜像 sha256:"
           bsdtar -xOf "$kern" boot/Image | sha256sum | tee -a "$GITHUB_STEP_SUMMARY"
           echo "模块数: $(bsdtar -tf "$kern" | grep -c '\.ko\.zst$')"
+          # 仓库 config 要求 CONFIG_DEBUG_INFO_BTF=y。chroot 缺 pahole 时
+          # olddefconfig 会静默关掉它及其 7 个依赖项，Image 小 7 MB、构建却
+          # 照常成功（v7.3.9-2 首版就是这样发出去的）。headers 包里的
+          # build/.config 是权威记录，必须断言。
+          cfg="$(bsdtar -tf "$hdr" | grep -E 'build/\.config$' | head -1)"
+          echo "headers 内的 .config: $cfg"
+          bsdtar -xOf "$hdr" "$cfg" > /tmp/prod.config
+          if ! grep -q '^CONFIG_DEBUG_INFO_BTF=y' /tmp/prod.config; then
+            echo "::error::产物 .config 里 CONFIG_DEBUG_INFO_BTF 未生效（pahole 缺失？）"
+            grep -E '^CONFIG_(PAHOLE_VERSION|DEBUG_INFO_BTF)' /tmp/prod.config || true
+            exit 1
+          fi
+          echo "✓ CONFIG_DEBUG_INFO_BTF=y 生效"
+          grep -E '^CONFIG_(PAHOLE_VERSION|DEBUG_INFO_BTF)' /tmp/prod.config | tee -a "$GITHUB_STEP_SUMMARY"
           echo "### 产物校验" >> "$GITHUB_STEP_SUMMARY"
           {
             echo '```'
